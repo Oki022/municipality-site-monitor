@@ -1,43 +1,45 @@
-# Nightly checks of the live site. No push or PR triggers: schedule (and "Run pipeline") only.
+# Daily checks of the live site. No push or PR triggers: schedule (and "Run pipeline") only.
 trigger: none
 pr: none
 
 schedules:
-  # Azure schedules are in UTC. 01:00 UTC = 03:00 in Sofia in winter (04:00 in summer).
-  - cron: "0 1 * * *"
-    displayName: Nightly 03:00 (Sofia)
+  # Azure schedules are in UTC. 10:00 UTC = 12:00 in Sofia in winter (13:00 in summer).
+  # If the computer is off then, the run waits in the queue until the agent is back online.
+  - cron: "0 10 * * *"
+    displayName: Daily 12:00 (Sofia)
     branches:
       include: [main]
     always: true # run even if nothing changed in the repo
 
+# varbitsa.bg does not answer Microsoft-hosted agents (blocked from Azure data centers),
+# so the run uses a self-hosted Windows agent in Bulgaria (pool "Default").
 pool:
-  vmImage: ubuntu-latest
+  name: Default
 
 variables:
   SITE_URL: https://varbitsa.bg
+  # Keep the browser in one place on the agent, whichever account the agent runs as.
+  PLAYWRIGHT_BROWSERS_PATH: $(Agent.ToolsDirectory)\ms-playwright
 # A failed run is e-mailed by Azure DevOps itself:
 # Project settings > Notifications > New subscription > Build > "A build fails".
 
 steps:
-  # Fails within 30 s if the site does not answer from Azure, instead of every test timing out.
-  - script: |
-      out=$(curl -sS -L -o /dev/null -w "%{http_code} in %{time_total}s" --max-time 30 "$(SITE_URL)/") || true
-      echo "Site answered: $out"
-      case "$out" in
-        200*) ;;
-        *) echo "##vso[task.logissue type=error]$(SITE_URL) does not answer from Azure: $out"; exit 1 ;;
-      esac
+  # Fails within 30 s if the site does not answer, instead of every test timing out.
+  - powershell: |
+      try {
+        $r = Invoke-WebRequest -Uri "$(SITE_URL)/" -UseBasicParsing -TimeoutSec 30
+        Write-Host "Site answered: $($r.StatusCode)"
+      } catch {
+        Write-Host "##vso[task.setvariable variable=SITE_DOWN]true"
+        Write-Host "##vso[task.logissue type=error]$(SITE_URL) does not answer: $($_.Exception.Message)"
+        exit 1
+      }
     displayName: Check site is reachable
-
-  - task: UseNode@1
-    inputs:
-      version: "22.x"
-    displayName: Node 22
 
   - script: npm ci
     displayName: Install
 
-  - script: npx playwright install --with-deps chromium
+  - script: npx playwright install chromium
     displayName: Install Chromium
 
   - script: npx playwright test
@@ -47,15 +49,15 @@ steps:
       BASE_URL: $(SITE_URL)
 
   - task: PublishTestResults@2
-    condition: succeededOrFailed()
+    condition: and(succeededOrFailed(), ne(variables['SITE_DOWN'], 'true'))
     inputs:
       testResultsFormat: JUnit
       testResultsFiles: test-results/junit.xml
-      testRunTitle: varbitsa.bg nightly
+      testRunTitle: varbitsa.bg daily
     displayName: Publish test results
 
   - task: PublishPipelineArtifact@1
-    condition: succeededOrFailed()
+    condition: and(succeededOrFailed(), ne(variables['SITE_DOWN'], 'true'))
     inputs:
       targetPath: playwright-report
       artifact: playwright-report

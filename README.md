@@ -39,7 +39,11 @@ Another address (for example a staging copy): `BASE_URL=https://example.org npx 
 
 ## CI (Azure DevOps)
 
-`azure-pipelines.yml` runs every night at 03:00 Sofia time (01:00 UTC; 04:00 in summer), and by hand with "Run pipeline".
+`azure-pipelines.yml` runs every day at 12:00 Sofia time (10:00 UTC; 13:00 in summer), and by hand with "Run pipeline".
+The site does not answer Microsoft-hosted agents (it blocks Azure data centers), so the run uses a **self-hosted Windows agent** in pool `Default`.
+If that computer is off at 12:00, the run waits in the queue until the agent is back online.
+The first step checks that the site answers within 30 s, so an outage fails fast instead of timing out every test.
+
 Results appear in the run's Tests tab, and the HTML report is attached as the `playwright-report` artifact.
 
 E-mail on failure: **Project settings → Notifications → New subscription → Build → "A build fails"**.
