@@ -1,0 +1,18 @@
+{
+  "name": "municipality-site-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Nightly black-box checks for varbitsa.bg with Playwright",
+  "scripts": {
+    "test": "playwright test",
+    "test:desktop": "playwright test --project=desktop-chrome",
+    "test:mobile": "playwright test --project=mobile-pixel5",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}

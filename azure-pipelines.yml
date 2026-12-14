@@ -1,0 +1,52 @@
+# Nightly checks of the live site. No push or PR triggers: schedule (and "Run pipeline") only.
+trigger: none
+pr: none
+
+schedules:
+  # Azure schedules are in UTC. 01:00 UTC = 03:00 in Sofia in winter (04:00 in summer).
+  - cron: "0 1 * * *"
+    displayName: Nightly 03:00 (Sofia)
+    branches:
+      include: [main]
+    always: true # run even if nothing changed in the repo
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  SITE_URL: https://varbitsa.bg
+# A failed run is e-mailed by Azure DevOps itself:
+# Project settings > Notifications > New subscription > Build > "A build fails".
+
+steps:
+  - task: UseNode@1
+    inputs:
+      version: "22.x"
+    displayName: Node 22
+
+  - script: npm ci
+    displayName: Install
+
+  - script: npx playwright install --with-deps chromium
+    displayName: Install Chromium
+
+  - script: npx playwright test
+    displayName: Run site checks
+    env:
+      CI: "true"
+      BASE_URL: $(SITE_URL)
+
+  - task: PublishTestResults@2
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: JUnit
+      testResultsFiles: test-results/junit.xml
+      testRunTitle: varbitsa.bg nightly
+    displayName: Publish test results
+
+  - task: PublishPipelineArtifact@1
+    condition: succeededOrFailed()
+    inputs:
+      targetPath: playwright-report
+      artifact: playwright-report
+    displayName: Publish HTML report
