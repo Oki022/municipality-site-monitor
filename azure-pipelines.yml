@@ -19,6 +19,16 @@ variables:
 # Project settings > Notifications > New subscription > Build > "A build fails".
 
 steps:
+  # Fails within 30 s if the site does not answer from Azure, instead of every test timing out.
+  - script: |
+      out=$(curl -sS -L -o /dev/null -w "%{http_code} in %{time_total}s" --max-time 30 "$(SITE_URL)/") || true
+      echo "Site answered: $out"
+      case "$out" in
+        200*) ;;
+        *) echo "##vso[task.logissue type=error]$(SITE_URL) does not answer from Azure: $out"; exit 1 ;;
+      esac
+    displayName: Check site is reachable
+
   - task: UseNode@1
     inputs:
       version: "22.x"
